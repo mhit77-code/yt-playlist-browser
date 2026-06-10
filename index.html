@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>YouTube 再生リスト</title>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans JP", sans-serif;
+      background: #0f0f0f;
+      color: #fff;
+      min-height: 100vh;
+      overscroll-behavior: none;
+    }
+
+    /* ── ヘッダー ── */
+    header {
+      background: #212121;
+      padding: 0 16px;
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      border-bottom: 1px solid #383838;
+    }
+
+    .header-left { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+    header h1 { font-size: 18px; color: #ff0000; font-weight: 700; white-space: nowrap; }
+
+    #playlistCount {
+      font-size: 12px; color: #888;
+      background: #333; padding: 2px 8px; border-radius: 10px;
+      display: none;
+    }
+
+    /* ── 検索バー ── */
+    #searchWrap {
+      flex: 1; max-width: 400px; margin: 0 16px;
+      display: none;
+    }
+    #searchInput {
+      width: 100%; padding: 8px 14px 8px 36px;
+      background: #333; border: 1px solid #555; border-radius: 20px;
+      color: #fff; font-size: 15px; outline: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.35-4.35'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: 12px center;
+    }
+    #searchInput:focus { border-color: #ff0000; }
+    #searchInput::placeholder { color: #777; }
+
+    /* ── ヘッダー右 ── */
+    .header-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+
+    #loginBtn {
+      background: #ff0000; color: #fff; border: none;
+      padding: 9px 20px; border-radius: 20px; cursor: pointer;
+      font-size: 14px; font-weight: 600;
+      display: none;
+      touch-action: manipulation;
+    }
+    #loginBtn:active { background: #cc0000; }
+
+    #userInfo { display: none; align-items: center; gap: 8px; }
+    #userAvatar { width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0; }
+    #userName { font-size: 13px; color: #ccc; max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    #logoutBtn {
+      background: transparent; color: #aaa; border: 1px solid #555;
+      padding: 7px 14px; border-radius: 20px; cursor: pointer;
+      font-size: 13px; touch-action: manipulation; white-space: nowrap;
+    }
+    #logoutBtn:active { border-color: #fff; color: #fff; }
+
+    /* ── コンテンツ ── */
+    #content { max-width: 1200px; margin: 0 auto; padding: 20px 16px 40px; }
+
+    /* ── セットアップ ── */
+    #setupPanel {
+      max-width: 520px; margin: 60px auto; padding: 32px;
+      background: #212121; border-radius: 12px; text-align: center;
+    }
+    #setupPanel h2 { font-size: 20px; margin-bottom: 12px; }
+    #setupPanel p { color: #aaa; font-size: 14px; margin-bottom: 24px; line-height: 1.6; }
+    #clientIdInput {
+      width: 100%; padding: 10px 14px; background: #333;
+      border: 1px solid #555; border-radius: 8px; color: #fff;
+      font-size: 14px; margin-bottom: 12px;
+    }
+    #clientIdInput:focus { outline: none; border-color: #ff0000; }
+    #clientIdInput::placeholder { color: #777; }
+    #saveClientIdBtn {
+      background: #ff0000; color: #fff; border: none;
+      padding: 10px 24px; border-radius: 8px; cursor: pointer;
+      font-size: 14px; font-weight: 600; touch-action: manipulation;
+    }
+    #saveClientIdBtn:active { background: #cc0000; }
+
+    /* ── ログインプロンプト ── */
+    #loginPrompt {
+      text-align: center; margin-top: 100px; display: none;
+    }
+    #loginPrompt .icon { font-size: 64px; margin-bottom: 16px; }
+    #loginPrompt h2 { font-size: 20px; margin-bottom: 8px; }
+    #loginPrompt p { color: #aaa; font-size: 15px; margin-bottom: 28px; }
+    #loginPromptBtn {
+      background: #ff0000; color: #fff; border: none;
+      padding: 14px 36px; border-radius: 24px; cursor: pointer;
+      font-size: 16px; font-weight: 600; touch-action: manipulation;
+    }
+    #loginPromptBtn:active { background: #cc0000; }
+
+    /* ── ローディング（スケルトン）── */
+    #loading { display: none; }
+    .skeleton-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 16px;
+    }
+    .skeleton-card {
+      background: #212121; border-radius: 10px; overflow: hidden;
+    }
+    .skeleton-thumb {
+      width: 100%; padding-top: 56.25%; background: #2a2a2a;
+      position: relative; overflow: hidden;
+    }
+    .skeleton-thumb::after, .skeleton-info::after {
+      content: ''; position: absolute; inset: 0;
+      background: linear-gradient(90deg, transparent 0%, #333 50%, transparent 100%);
+      animation: shimmer 1.4s infinite;
+    }
+    .skeleton-info { position: relative; padding: 12px; }
+    .skeleton-line {
+      height: 13px; background: #2a2a2a; border-radius: 6px; margin-bottom: 8px;
+    }
+    .skeleton-line.w80 { width: 80%; }
+    .skeleton-line.w50 { width: 50%; }
+    @keyframes shimmer {
+      from { transform: translateX(-100%); }
+      to   { transform: translateX(100%); }
+    }
+
+    /* ── グリッド ── */
+    #playlistGrid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 16px;
+    }
+
+    /* ── カード ── */
+    .playlist-card {
+      background: #212121; border-radius: 10px; overflow: hidden;
+      text-decoration: none; color: inherit; display: block;
+      transition: background 0.15s;
+      touch-action: manipulation;
+      -webkit-user-select: none; user-select: none;
+    }
+    .playlist-card:active { background: #2d2d2d; transform: scale(0.98); }
+    @media (hover: hover) {
+      .playlist-card:hover { background: #2d2d2d; transform: translateY(-3px); }
+    }
+
+    .thumb-wrap {
+      position: relative; padding-top: 56.25%;
+      background: #333; overflow: hidden;
+    }
+    .thumb-wrap img {
+      position: absolute; top: 0; left: 0;
+      width: 100%; height: 100%; object-fit: cover;
+    }
+    .thumb-wrap .count {
+      position: absolute; bottom: 6px; right: 6px;
+      background: rgba(0,0,0,0.85); color: #fff;
+      font-size: 12px; padding: 2px 7px; border-radius: 4px;
+      font-weight: 600;
+    }
+    .thumb-wrap .no-thumb {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 36px; color: #555;
+    }
+
+    .card-info { padding: 12px; }
+    .card-title {
+      font-size: 14px; font-weight: 600; line-height: 1.45; margin-bottom: 4px;
+      display: -webkit-box; -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .card-meta { font-size: 12px; color: #888; }
+
+    /* ── エラー ── */
+    #error {
+      display: none; text-align: center; margin-top: 60px;
+      color: #ff6666; font-size: 15px; line-height: 1.6;
+    }
+    #retryBtn {
+      margin-top: 16px; background: #333; color: #fff; border: none;
+      padding: 10px 24px; border-radius: 20px; cursor: pointer;
+      font-size: 14px; touch-action: manipulation;
+    }
+    #retryBtn:active { background: #444; }
+
+    /* ── 空状態 ── */
+    #emptyState {
+      display: none; text-align: center; margin-top: 80px; color: #aaa;
+    }
+    #emptyState .icon { font-size: 56px; margin-bottom: 12px; }
+
+    /* ── ソートバー ── */
+    #sortBar {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 16px 4px;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    #sortBar span { font-size: 12px; color: #888; margin-right: 2px; }
+    .sort-btn {
+      background: #2a2a2a; color: #aaa; border: 1px solid #444;
+      padding: 5px 14px; border-radius: 16px; cursor: pointer;
+      font-size: 13px; touch-action: manipulation; white-space: nowrap;
+      transition: background 0.15s, color 0.15s;
+    }
+    .sort-btn:active { background: #333; }
+    .sort-btn.active { background: #ff0000; color: #fff; border-color: #ff0000; }
+
+    /* ── レスポンシブ ── */
+
+    /* タブレット縦（600〜899px）*/
+    @media (min-width: 600px) {
+      #playlistGrid, .skeleton-grid {
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      }
+      #searchWrap { display: block; }
+      #userName { max-width: 140px; }
+    }
+
+    /* タブレット横・小デスクトップ（900〜1199px）*/
+    @media (min-width: 900px) {
+      #playlistGrid, .skeleton-grid {
+        grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+        gap: 20px;
+      }
+      header { height: 60px; padding: 0 24px; }
+      header h1 { font-size: 20px; }
+      #content { padding: 24px 24px 60px; }
+    }
+
+    /* スマホ（〜599px）*/
+    @media (max-width: 599px) {
+      #playlistGrid, .skeleton-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+      }
+      header h1 { font-size: 16px; }
+      #userName { display: none; }
+      #userAvatar { width: 30px; height: 30px; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <h1>▶ 再生リスト</h1>
+    <span id="playlistCount"></span>
+  </div>
+
+  <div id="searchWrap">
+    <input id="searchInput" type="search" placeholder="再生リストを検索..." autocomplete="off" oninput="filterPlaylists()">
+  </div>
+
+  <div class="header-right">
+    <button id="loginBtn" onclick="signIn()">Googleでログイン</button>
+    <div id="userInfo">
+      <img id="userAvatar" src="" alt="">
+      <span id="userName"></span>
+      <button id="logoutBtn" onclick="signOut()">ログアウト</button>
+    </div>
+  </div>
+</header>
+
+<div id="content">
+
+  <div id="setupPanel" style="display:none">
+    <h2>初期設定</h2>
+    <p>Google Cloud ConsoleのOAuthクライアントID（Webアプリケーション用）を入力してください。<br>一度保存するとブラウザに記憶されます。</p>
+    <input id="clientIdInput" type="text" placeholder="YOUR_CLIENT_ID.apps.googleusercontent.com">
+    <br>
+    <button id="saveClientIdBtn" onclick="saveClientId()">保存してログイン画面へ</button>
+  </div>
+
+  <div id="loginPrompt">
+    <div class="icon">▶</div>
+    <h2>YouTube 再生リスト</h2>
+    <p>Googleアカウントでログインして<br>あなたの再生リストを表示します</p>
+    <button id="loginPromptBtn" onclick="signIn()">Googleでログイン</button>
+  </div>
+
+  <div id="sortBar">
+    <span>並び替え:</span>
+    <button class="sort-btn active" onclick="setSort('default')" id="sortDefault">デフォルト</button>
+    <button class="sort-btn" onclick="setSort('name')" id="sortName">名前順</button>
+    <button class="sort-btn" onclick="setSort('nameDesc')" id="sortNameDesc">名前逆順</button>
+    <button class="sort-btn" onclick="setSort('date')" id="sortDate">作成日 新しい順</button>
+    <button class="sort-btn" onclick="setSort('dateAsc')" id="sortDateAsc">作成日 古い順</button>
+  </div>
+
+  <div id="loading">
+    <div class="skeleton-grid" id="skeletonGrid"></div>
+  </div>
+
+  <div id="error">
+    <div id="errorMsg"></div>
+    <button id="retryBtn" onclick="fetchPlaylists()">再試行</button>
+  </div>
+
+  <div id="emptyState">
+    <div class="icon">📋</div>
+    <p>再生リストが見つかりません</p>
+  </div>
+
+  <div id="playlistGrid"></div>
+
+</div>
+
+<script>
+const STORAGE_KEY = 'yt_client_id';
+const TOKEN_KEY   = 'yt_access_token';
+const SCOPE       = 'https://www.googleapis.com/auth/youtube.readonly profile email';
+const DEFAULT_CLIENT_ID = '832998757092-jceo62m1qa1la0cg8q217j0kro0puej3.apps.googleusercontent.com';
+
+let accessToken = null;
+let clientId    = localStorage.getItem(STORAGE_KEY) || DEFAULT_CLIENT_ID;
+let tokenClient = null;
+let allPlaylists = [];
+let currentSort = 'default';
+
+// ── 初期化 ──────────────────────────────────────────────
+window.onload = function () {
+  buildSkeleton();
+
+  if (!clientId) {
+    show('setupPanel');
+    return;
+  }
+
+  const saved = localStorage.getItem(TOKEN_KEY);
+  if (saved) {
+    accessToken = saved;
+    startApp();
+  } else {
+    show('loginPrompt');
+    document.getElementById('loginBtn').style.display = 'inline-block';
+    waitForGIS(initTokenClient);
+  }
+};
+
+function waitForGIS(cb) {
+  if (typeof google !== 'undefined') { cb(); return; }
+  const t = setInterval(() => {
+    if (typeof google !== 'undefined') { clearInterval(t); cb(); }
+  }, 200);
+}
+
+function buildSkeleton() {
+  const cols = window.innerWidth < 600 ? 4 : window.innerWidth < 900 ? 6 : 8;
+  const grid = document.getElementById('skeletonGrid');
+  grid.innerHTML = Array.from({length: cols}, () => `
+    <div class="skeleton-card">
+      <div class="skeleton-thumb"></div>
+      <div class="skeleton-info">
+        <div class="skeleton-line w80"></div>
+        <div class="skeleton-line w50"></div>
+      </div>
+    </div>`).join('');
+}
+
+function initTokenClient() {
+  if (!clientId || typeof google === 'undefined') return;
+  tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: clientId,
+    scope: SCOPE,
+    prompt: 'select_account',
+    callback: (resp) => {
+      if (resp.error) { showError('ログインエラー: ' + resp.error); return; }
+      accessToken = resp.access_token;
+      localStorage.setItem(TOKEN_KEY, accessToken);
+      startApp();
+    }
+  });
+}
+
+function startApp() {
+  hide('loginPrompt');
+  document.getElementById('loginBtn').style.display = 'none';
+  fetchUserInfo();
+  fetchPlaylists();
+}
+
+// ── Client ID 保存 ─────────────────────────────────────
+function saveClientId() {
+  const val = document.getElementById('clientIdInput').value.trim();
+  if (!val) { alert('クライアントIDを入力してください'); return; }
+  clientId = val;
+  localStorage.setItem(STORAGE_KEY, clientId);
+  hide('setupPanel');
+  show('loginPrompt');
+  document.getElementById('loginBtn').style.display = 'inline-block';
+  waitForGIS(initTokenClient);
+}
+
+// ── サインイン ─────────────────────────────────────────
+function signIn() {
+  if (!clientId) { show('setupPanel'); return; }
+  if (!tokenClient) { waitForGIS(() => { initTokenClient(); tokenClient?.requestAccessToken(); }); return; }
+  tokenClient.requestAccessToken();
+}
+
+// ── サインアウト ───────────────────────────────────────
+function signOut() {
+  if (accessToken) google.accounts.oauth2.revoke(accessToken, () => {});
+  accessToken = null;
+  allPlaylists = [];
+  localStorage.removeItem(TOKEN_KEY);
+  document.getElementById('userInfo').style.display = 'none';
+  document.getElementById('loginBtn').style.display = 'inline-block';
+  document.getElementById('playlistGrid').innerHTML = '';
+  document.getElementById('playlistCount').style.display = 'none';
+  document.getElementById('searchInput').value = '';
+  hide('error'); hide('emptyState');
+  show('loginPrompt');
+}
+
+// ── ユーザー情報取得 ───────────────────────────────────
+async function fetchUserInfo() {
+  try {
+    const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+      headers: { Authorization: 'Bearer ' + accessToken }
+    });
+    if (res.ok) {
+      const data = await res.json();
+      document.getElementById('userAvatar').src = data.picture || '';
+      document.getElementById('userName').textContent = data.name || '';
+    }
+  } catch(e) {}
+  document.getElementById('userInfo').style.display = 'flex';
+}
+
+// ── 再生リスト取得 ─────────────────────────────────────
+async function fetchPlaylists() {
+  show('loading'); hide('error'); hide('emptyState');
+  document.getElementById('playlistGrid').innerHTML = '';
+
+  let items = [], pageToken = '';
+  try {
+    do {
+      const url = 'https://www.googleapis.com/youtube/v3/playlists'
+        + '?part=snippet,contentDetails&mine=true&maxResults=50'
+        + (pageToken ? '&pageToken=' + pageToken : '');
+      const data = await apiFetch(url);
+      if (!data) return;
+      items = items.concat(data.items || []);
+      pageToken = data.nextPageToken || '';
+    } while (pageToken);
+
+    hide('loading');
+    allPlaylists = items;
+
+    if (items.length === 0) { show('emptyState'); return; }
+
+    const cnt = document.getElementById('playlistCount');
+    cnt.textContent = items.length + '件';
+    cnt.style.display = 'inline-block';
+
+    renderPlaylists(getSortedFiltered());
+    document.getElementById('searchWrap').style.display = 'block';
+    document.getElementById('sortBar').style.display = 'flex';
+  } catch(e) {
+    hide('loading');
+    showError('取得エラー: ' + e.message);
+  }
+}
+
+// ── ソート＋フィルター ─────────────────────────────────
+function getSortedFiltered() {
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+  let items = q
+    ? allPlaylists.filter(it => it.snippet.title.toLowerCase().includes(q))
+    : [...allPlaylists];
+
+  if (currentSort === 'name') {
+    items.sort((a, b) => a.snippet.title.localeCompare(b.snippet.title, 'ja'));
+  } else if (currentSort === 'nameDesc') {
+    items.sort((a, b) => b.snippet.title.localeCompare(a.snippet.title, 'ja'));
+  } else if (currentSort === 'date') {
+    items.sort((a, b) => new Date(b.snippet.publishedAt) - new Date(a.snippet.publishedAt));
+  } else if (currentSort === 'dateAsc') {
+    items.sort((a, b) => new Date(a.snippet.publishedAt) - new Date(b.snippet.publishedAt));
+  }
+  return items;
+}
+
+function filterPlaylists() {
+  const items = getSortedFiltered();
+  const q = document.getElementById('searchInput').value.trim();
+  if (items.length === 0) {
+    document.getElementById('playlistGrid').innerHTML =
+      '<p style="color:#888;text-align:center;padding:40px 0;grid-column:1/-1">「' + escHtml(q) + '」に一致する再生リストはありません</p>';
+  } else {
+    renderPlaylists(items);
+  }
+}
+
+function setSort(type) {
+  currentSort = type;
+  document.querySelectorAll('.sort-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('sort' + type.charAt(0).toUpperCase() + type.slice(1)).classList.add('active');
+  filterPlaylists();
+}
+
+// ── 描画 ──────────────────────────────────────────────
+function renderPlaylists(items) {
+  const grid = document.getElementById('playlistGrid');
+  grid.innerHTML = '';
+  const frag = document.createDocumentFragment();
+
+  items.forEach(item => {
+    const id    = item.id;
+    const title = item.snippet.title;
+    const count = item.contentDetails.itemCount;
+    const thumbs = item.snippet.thumbnails;
+    const thumb = (thumbs.medium || thumbs.high || thumbs.default || {}).url || '';
+    const url   = 'https://www.youtube.com/playlist?list=' + id;
+
+    const card = document.createElement('a');
+    card.className = 'playlist-card';
+    card.href = url;
+    card.target = '_blank';
+    card.rel = 'noopener noreferrer';
+    card.innerHTML = `
+      <div class="thumb-wrap">
+        ${thumb
+          ? `<img src="${thumb}" alt="" loading="lazy">`
+          : '<div class="no-thumb">▶</div>'}
+        <span class="count">▶ ${count}</span>
+      </div>
+      <div class="card-info">
+        <div class="card-title">${escHtml(title)}</div>
+        <div class="card-meta">${count}本の動画</div>
+      </div>`;
+    frag.appendChild(card);
+  });
+
+  grid.appendChild(frag);
+}
+
+// ── API共通フェッチ ────────────────────────────────────
+async function apiFetch(url) {
+  const res = await fetch(url, {
+    headers: { Authorization: 'Bearer ' + accessToken }
+  });
+  if (res.status === 401) {
+    const body = await res.json().catch(() => ({}));
+    const msg  = body.error?.message || res.statusText;
+    accessToken = null;
+    localStorage.removeItem(TOKEN_KEY);
+    document.getElementById('userInfo').style.display = 'none';
+    document.getElementById('loginBtn').style.display = 'inline-block';
+    hide('loading');
+    show('loginPrompt');
+    showError('認証エラー (401): ' + msg + '\n再度ログインしてください。');
+    return null;
+  }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error?.message || res.statusText);
+  }
+  return res.json();
+}
+
+// ── ユーティリティ ────────────────────────────────────
+function show(id) { document.getElementById(id).style.display = 'block'; }
+function hide(id) { document.getElementById(id).style.display = 'none'; }
+function showError(msg) {
+  document.getElementById('errorMsg').textContent = msg;
+  show('error');
+}
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+
+</body>
+</html>
