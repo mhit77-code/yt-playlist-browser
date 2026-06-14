@@ -1,0 +1,16 @@
+# Firefox プロファイル（ローカル生成ファイル）
+~/.yt-browser/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# ランチャー（setup.sh が自動生成）
+launch.sh
+
+# OS
+.DS_Store
+Thumbs.db
